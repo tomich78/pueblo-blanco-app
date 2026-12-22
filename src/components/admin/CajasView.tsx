@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { createClient } from "@/lib/supabase/client";
 import { Button } from "@/components/Button";
+import { ExportarCajas } from "@/components/admin/ExportarCajas";
 import Link from "next/link";
 
 const INPUT =
@@ -273,6 +274,8 @@ export function CajasView({
 
   return (
     <div>
+      <ExportarCajas cajas={cajas.map((c) => c.nombre)} />
+
       <div className="flex gap-3 mb-6">
         <input
           type="text"

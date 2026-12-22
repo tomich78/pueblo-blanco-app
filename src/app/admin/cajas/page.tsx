@@ -1,17 +1,9 @@
 import { createClient } from "@/lib/supabase/server";
+import { fetchAll } from "@/lib/supabase/fetch-all";
 import { CajasView } from "@/components/admin/CajasView";
 
 export default async function CajasPage() {
   const supabase = await createClient();
-
-  const [{ data: cajasList }, { data: ubicaciones }, { data: booksRaw }] = await Promise.all([
-    supabase.from("cajas").select("nombre").order("nombre"),
-    supabase
-      .from("ubicaciones")
-      .select("id, caja, cantidad, producto_id, books(id, title, author, cover_url)")
-      .order("caja"),
-    supabase.from("books").select("id, title, author").eq("active", true).order("title"),
-  ]);
 
   type UbicRow = {
     id: string;
@@ -21,10 +13,31 @@ export default async function CajasPage() {
     books: { id: string; title: string; author: string; cover_url: string | null } | { id: string; title: string; author: string; cover_url: string | null }[] | null;
   };
 
+  const [{ data: cajasList }, ubicaciones, books] = await Promise.all([
+    supabase.from("cajas").select("nombre").order("nombre"),
+    fetchAll<UbicRow>((desde, hasta) =>
+      supabase
+        .from("ubicaciones")
+        .select("id, caja, cantidad, producto_id, books(id, title, author, cover_url)")
+        .order("caja")
+        .order("id")
+        .range(desde, hasta)
+    ),
+    fetchAll<{ id: string; title: string; author: string }>((desde, hasta) =>
+      supabase
+        .from("books")
+        .select("id, title, author")
+        .eq("active", true)
+        .order("title")
+        .order("id")
+        .range(desde, hasta)
+    ),
+  ]);
+
   // Construir mapa desde ubicaciones
   const cajasMap = new Map<string, { totalLibros: number; totalEjemplares: number; items: { ubicacionId: string; bookId: string; title: string; author: string; coverUrl: string | null; cantidad: number }[] }>();
 
-  for (const u of (ubicaciones ?? []) as unknown as UbicRow[]) {
+  for (const u of ubicaciones) {
     const book = Array.isArray(u.books) ? u.books[0] : u.books;
     const entry = cajasMap.get(u.caja) ?? { totalLibros: 0, totalEjemplares: 0, items: [] };
     entry.totalLibros += 1;
@@ -62,7 +75,7 @@ export default async function CajasPage() {
         </div>
       </div>
 
-      <CajasView cajas={cajas} books={booksRaw ?? []} />
+      <CajasView cajas={cajas} books={books} />
     </div>
   );
 }

@@ -1,4 +1,5 @@
 import { createClient } from "@/lib/supabase/server";
+import { fetchAll } from "@/lib/supabase/fetch-all";
 import { BookCard } from "@/components/BookCard";
 import { Pagination } from "@/components/Pagination";
 import type { Book, Category } from "@/lib/types";
@@ -45,22 +46,19 @@ export default async function Home({
   // El catálogo es chico: traemos todos los libros activos con stock y filtramos
   // en el server. Así la búsqueda ignora acentos y podemos filtrar por autor,
   // editorial y precio sin depender de la base de datos.
-  let query = supabase
-    .from("books")
-    .select("*, category:categories(id, name, slug)")
-    .eq("active", true)
-    .gt("stock", 0)
-    .limit(5000);
+  const categoryId = categoria
+    ? (categories as Category[] | null)?.find((c) => c.slug === categoria)?.id
+    : undefined;
 
-  if (categoria) {
-    const cat = (categories as Category[] | null)?.find(
-      (c) => c.slug === categoria
-    );
-    if (cat) query = query.eq("category_id", cat.id);
-  }
-
-  const { data: allBooks } = await query;
-  const books = (allBooks as Book[] | null) ?? [];
+  const books = await fetchAll<Book>((desde, hasta) => {
+    let query = supabase
+      .from("books")
+      .select("*, category:categories(id, name, slug)")
+      .eq("active", true)
+      .gt("stock", 0);
+    if (categoryId) query = query.eq("category_id", categoryId);
+    return query.order("id").range(desde, hasta);
+  });
 
   // Opciones para los filtros (autores y editoriales presentes en la categoría actual)
   const authors = uniqueValues(books, "author");
