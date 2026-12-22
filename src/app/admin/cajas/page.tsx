@@ -1,5 +1,6 @@
 import { createClient } from "@/lib/supabase/server";
 import { fetchAll } from "@/lib/supabase/fetch-all";
+import { cajasDeshabilitadas } from "@/lib/cajas";
 import { CajasView } from "@/components/admin/CajasView";
 
 export default async function CajasPage() {
@@ -13,8 +14,9 @@ export default async function CajasPage() {
     books: { id: string; title: string; author: string; cover_url: string | null } | { id: string; title: string; author: string; cover_url: string | null }[] | null;
   };
 
-  const [{ data: cajasList }, ubicaciones, books] = await Promise.all([
+  const [{ data: cajasList }, deshabilitadas, ubicaciones, books] = await Promise.all([
     supabase.from("cajas").select("nombre").order("nombre"),
+    cajasDeshabilitadas(supabase),
     fetchAll<UbicRow>((desde, hasta) =>
       supabase
         .from("ubicaciones")
@@ -61,7 +63,7 @@ export default async function CajasPage() {
   }
 
   const cajas = Array.from(cajasMap.entries())
-    .map(([nombre, data]) => ({ nombre, ...data }))
+    .map(([nombre, data]) => ({ nombre, activa: !deshabilitadas.has(nombre), ...data }))
     .sort((a, b) => a.nombre.localeCompare(b.nombre, "es", { numeric: true }));
 
   return (

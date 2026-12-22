@@ -20,6 +20,7 @@ type CajaItem = {
 
 type Caja = {
   nombre: string;
+  activa: boolean;
   totalLibros: number;
   totalEjemplares: number;
   items: CajaItem[];
@@ -52,6 +53,10 @@ export function CajasView({
   const [newCajaNombre, setNewCajaNombre] = useState("");
   const [savingCaja, setSavingCaja] = useState(false);
   const [errorCaja, setErrorCaja] = useState<string | null>(null);
+
+  // Habilitar / deshabilitar
+  const [cambiandoCaja, setCambiandoCaja] = useState<string | null>(null);
+  const [errorActiva, setErrorActiva] = useState<string | null>(null);
 
   // Formulario agregar libro
   const [addingLibroACaja, setAddingLibroACaja] = useState<string | null>(null);
@@ -191,6 +196,7 @@ export function CajasView({
       } else {
         const newCaja: Caja = {
           nombre: dest,
+          activa: true,
           totalLibros: itemsToMove.length,
           totalEjemplares: itemsToMove.reduce((s, i) => s + i.cantidad, 0),
           items: itemsToMove.map((i) => ({ ...i, ubicacionId: crypto.randomUUID() })),
@@ -223,13 +229,42 @@ export function CajasView({
     setSavingCaja(false);
     if (error) { setErrorCaja("No se pudo crear la caja."); return; }
     setCajas((prev) =>
-      [...prev, { nombre, totalLibros: 0, totalEjemplares: 0, items: [] }].sort(
+      [...prev, { nombre, activa: true, totalLibros: 0, totalEjemplares: 0, items: [] }].sort(
         (a, b) => a.nombre.localeCompare(b.nombre, "es", { numeric: true })
       )
     );
     setNewCajaNombre("");
     setShowNewCaja(false);
     setExpanded(nombre);
+  }
+
+  // ── Habilitar / deshabilitar ─────────────────────────────────────────────
+
+  async function handleToggleActiva(caja: Caja) {
+    if (
+      caja.activa &&
+      !confirm(
+        `¿Deshabilitar la caja ${caja.nombre}? Sus ejemplares dejan de venderse en el catálogo. No se borra nada y la podés volver a habilitar.`
+      )
+    )
+      return;
+
+    setCambiandoCaja(caja.nombre);
+    setErrorActiva(null);
+    const supabase = createClient();
+    const { error } = await supabase
+      .from("cajas")
+      .upsert({ nombre: caja.nombre, activa: !caja.activa }, { onConflict: "nombre" });
+    setCambiandoCaja(null);
+    if (error) {
+      setErrorActiva(
+        `No se pudo ${caja.activa ? "deshabilitar" : "habilitar"} la caja ${caja.nombre}.`
+      );
+      return;
+    }
+    setCajas((prev) =>
+      prev.map((c) => (c.nombre === caja.nombre ? { ...c, activa: !caja.activa } : c))
+    );
   }
 
   // ── Agregar libro ────────────────────────────────────────────────────────
@@ -313,6 +348,8 @@ export function CajasView({
         </form>
       )}
 
+      {errorActiva && <p className="text-sm text-accent mb-3">{errorActiva}</p>}
+
       <div className="flex flex-col gap-3">
         {filtered.length === 0 && (
           <p className="text-sm text-muted">No hay cajas que coincidan.</p>
@@ -337,7 +374,14 @@ export function CajasView({
                   }}
                   className="flex-1 flex items-center gap-3 text-left"
                 >
-                  <span className="font-medium text-sm">Caja {caja.nombre}</span>
+                  <span className={`font-medium text-sm ${caja.activa ? "" : "text-muted"}`}>
+                    Caja {caja.nombre}
+                  </span>
+                  {!caja.activa && (
+                    <span className="text-xs border border-border rounded-full px-2 py-0.5 text-muted">
+                      Deshabilitada
+                    </span>
+                  )}
                   <span className="text-xs text-muted">
                     {caja.totalLibros === 0
                       ? "vacía"
@@ -374,6 +418,19 @@ export function CajasView({
                     )}
                   </div>
                 )}
+
+                <button
+                  type="button"
+                  onClick={() => handleToggleActiva(caja)}
+                  disabled={cambiandoCaja !== null}
+                  className="text-xs text-muted hover:text-accent shrink-0 disabled:opacity-40"
+                >
+                  {cambiandoCaja === caja.nombre
+                    ? "Guardando..."
+                    : caja.activa
+                      ? "Deshabilitar"
+                      : "Habilitar"}
+                </button>
 
                 <span
                   onClick={() => setExpanded((v) => (v === caja.nombre ? null : caja.nombre))}

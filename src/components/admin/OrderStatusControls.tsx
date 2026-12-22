@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
+import { cajasDeshabilitadas, ordenarParaVender } from "@/lib/cajas";
 import { Button } from "@/components/Button";
 
 const STATUSES = [
@@ -25,10 +26,11 @@ type ItemConCajas = {
   asignacion: Record<string, number>; // caja -> cantidad asignada
 };
 
+// Toma de las cajas en el orden en que vienen.
 function autoAsignar(cajas: Caja[], cantidad: number): Record<string, number> {
   const asignacion: Record<string, number> = {};
   let restante = cantidad;
-  for (const c of [...cajas].sort((a, b) => b.cantidad - a.cantidad)) {
+  for (const c of cajas) {
     if (restante <= 0) break;
     const toma = Math.min(c.cantidad, restante);
     if (toma > 0) {
@@ -76,6 +78,8 @@ export function OrderStatusControls({
         return;
       }
 
+      const deshabilitadas = await cajasDeshabilitadas(supabase);
+
       const result: ItemConCajas[] = [];
       for (const item of orderItems) {
         const book = Array.isArray(item.books) ? item.books[0] : item.books;
@@ -85,7 +89,7 @@ export function OrderStatusControls({
           .eq("producto_id", item.book_id)
           .gt("cantidad", 0);
 
-        const cajas = ubicaciones ?? [];
+        const cajas = ordenarParaVender(ubicaciones ?? [], deshabilitadas);
         result.push({
           orderItemId: item.id,
           bookId: item.book_id,

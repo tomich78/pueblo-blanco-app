@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { MercadoPagoConfig, Payment } from "mercadopago";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { cajasDeshabilitadas, ordenarParaVender } from "@/lib/cajas";
 import { sendPaymentConfirmed } from "@/lib/email";
 
 const client = new MercadoPagoConfig({
@@ -42,6 +43,8 @@ export async function POST(req: NextRequest) {
         .update({ status: "pagado" })
         .eq("id", orderId);
 
+      const deshabilitadas = await cajasDeshabilitadas(supabase);
+
       for (const item of order.order_items as {
         id: string;
         book_id: string;
@@ -51,11 +54,10 @@ export async function POST(req: NextRequest) {
           .from("ubicaciones")
           .select("caja, cantidad")
           .eq("producto_id", item.book_id)
-          .gt("cantidad", 0)
-          .order("cantidad", { ascending: false });
+          .gt("cantidad", 0);
 
         let restante = item.quantity;
-        for (const c of cajas ?? []) {
+        for (const c of ordenarParaVender(cajas ?? [], deshabilitadas)) {
           if (restante <= 0) break;
           const toma = Math.min(c.cantidad, restante);
           await supabase.rpc("decrement_ubicacion_stock", {
